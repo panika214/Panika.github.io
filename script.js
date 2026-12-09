@@ -5,8 +5,8 @@
 const SUPABASE_URL = "ВСТАВЬТЕ_SUPABASE_PROJECT_URL";
 const SUPABASE_ANON_KEY = "ВСТАВЬТЕ_SUPABASE_ANON_KEY";
 
-const hasConfig = !SUPABASE_URL.startsWith("ВСТАВЬТЕ_") &&
-                  !SUPABASE_ANON_KEY.startsWith("ВСТАВЬТЕ_");
+const SUPABASE_URL = "https://kzqpjzfoyetirfcklhnc.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_4v0gTxOQtsxGhszrxqDYxg_6rTMgyUY";
 
 const authView = document.getElementById("authView");
 const appView = document.getElementById("appView");
