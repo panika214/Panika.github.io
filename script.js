@@ -1,0 +1,198 @@
+// 1. Создайте проект на https://supabase.com
+// 2. Вставьте Project URL и anon/public key из Project Settings → API.
+// anon/public key можно использовать в браузере при включённом RLS.
+// Никогда не вставляйте сюда service_role key.
+const SUPABASE_URL = "ВСТАВЬТЕ_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "ВСТАВЬТЕ_SUPABASE_ANON_KEY";
+
+const hasConfig = !SUPABASE_URL.startsWith("ВСТАВЬТЕ_") &&
+                  !SUPABASE_ANON_KEY.startsWith("ВСТАВЬТЕ_");
+
+const authView = document.getElementById("authView");
+const appView = document.getElementById("appView");
+const authForm = document.getElementById("authForm");
+const authMessage = document.getElementById("authMessage");
+const taskMessage = document.getElementById("taskMessage");
+const taskList = document.getElementById("taskList");
+const userEmail = document.getElementById("userEmail");
+
+let supabaseClient = null;
+let currentUser = null;
+
+function showMessage(element, message, type = "") {
+  element.textContent = message;
+  element.className = `message ${type}`;
+}
+
+function setBusy(button, busy) {
+  button.disabled = busy;
+}
+
+function showAuth() {
+  authView.hidden = false;
+  appView.hidden = true;
+}
+
+function showApp(user) {
+  currentUser = user;
+  authView.hidden = true;
+  appView.hidden = false;
+  userEmail.textContent = user.email || "Вы вошли в аккаунт";
+  loadTasks();
+}
+
+async function init() {
+  if (!hasConfig) {
+    showMessage(authMessage, "Сначала укажите SUPABASE_URL и SUPABASE_ANON_KEY в файле script.js.", "error");
+    return;
+  }
+
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const { data: { session }, error } = await supabaseClient.auth.getSession();
+  if (error) showMessage(authMessage, error.message, "error");
+  if (session?.user) showApp(session.user);
+  else showAuth();
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    if (session?.user) showApp(session.user);
+    else {
+      currentUser = null;
+      taskList.innerHTML = "";
+      showAuth();
+    }
+  });
+}
+
+authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabaseClient) return;
+  const button = document.getElementById("signInBtn");
+  setBusy(button, true);
+  showMessage(authMessage, "");
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  setBusy(button, false);
+  if (error) showMessage(authMessage, error.message, "error");
+});
+
+document.getElementById("signUpBtn").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  const button = document.getElementById("signUpBtn");
+  setBusy(button, true);
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  if (!email || password.length < 6) {
+    showMessage(authMessage, "Укажите почту и пароль длиной не менее 6 символов.", "error");
+    setBusy(button, false);
+    return;
+  }
+  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+  setBusy(button, false);
+  if (error) showMessage(authMessage, error.message, "error");
+  else if (data.session) showMessage(authMessage, "Регистрация прошла успешно.", "success");
+  else showMessage(authMessage, "Проверьте почту и подтвердите регистрацию.", "success");
+});
+
+async function signInWithProvider(provider) {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: window.location.origin }
+  });
+  if (error) showMessage(authMessage, error.message, "error");
+}
+
+document.getElementById("googleBtn").addEventListener("click", () => signInWithProvider("google"));
+document.getElementById("githubBtn").addEventListener("click", () => signInWithProvider("github"));
+
+document.getElementById("signOutBtn").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) showMessage(taskMessage, error.message, "error");
+});
+
+document.getElementById("taskForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+  const input = document.getElementById("taskTitle");
+  const title = input.value.trim();
+  if (!title) return;
+  const { error } = await supabaseClient.from("tasks").insert({
+    user_id: currentUser.id,
+    title,
+    is_done: false
+  });
+  if (error) showMessage(taskMessage, error.message, "error");
+  else {
+    input.value = "";
+    showMessage(taskMessage, "Задача сохранена в Supabase.", "success");
+    await loadTasks();
+  }
+});
+
+document.getElementById("refreshBtn").addEventListener("click", loadTasks);
+
+async function loadTasks() {
+  if (!supabaseClient || !currentUser) return;
+  showMessage(taskMessage, "Загрузка...");
+  const { data, error } = await supabaseClient
+    .from("tasks")
+    .select("id, title, is_done, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    showMessage(taskMessage, error.message, "error");
+    return;
+  }
+
+  taskList.innerHTML = "";
+  if (!data.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "Пока нет задач. Добавьте первую!";
+    taskList.appendChild(empty);
+  } else {
+    data.forEach((task) => {
+      const item = document.createElement("li");
+      item.className = `task-item${task.is_done ? " done" : ""}`;
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = task.is_done;
+      checkbox.setAttribute("aria-label", "Отметить задачу выполненной");
+      checkbox.addEventListener("change", () => updateTask(task.id, { is_done: checkbox.checked }));
+
+      const title = document.createElement("span");
+      title.className = "task-title";
+      title.textContent = task.title;
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "delete-btn";
+      deleteButton.textContent = "Удалить";
+      deleteButton.addEventListener("click", () => deleteTask(task.id));
+
+      item.append(checkbox, title, deleteButton);
+      taskList.appendChild(item);
+    });
+  }
+  showMessage(taskMessage, `Загружено задач: ${data.length}.`, "success");
+}
+
+async function updateTask(id, changes) {
+  const { error } = await supabaseClient.from("tasks").update(changes).eq("id", id);
+  if (error) showMessage(taskMessage, error.message, "error");
+  else await loadTasks();
+}
+
+async function deleteTask(id) {
+  const { error } = await supabaseClient.from("tasks").delete().eq("id", id);
+  if (error) showMessage(taskMessage, error.message, "error");
+  else {
+    showMessage(taskMessage, "Задача удалена.", "success");
+    await loadTasks();
+  }
+}
+
+init();

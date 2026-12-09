@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow — менеджер задач</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <a class="brand" href="#">TaskFlow</a>
+      <span class="subtitle">Менеджер задач</span>
+    </header>
+
+    <section id="authView" class="panel auth-panel">
+      <h1>Добро пожаловать</h1>
+      <p class="muted">Войдите или создайте аккаунт, чтобы управлять своими задачами.</p>
+
+      <form id="authForm">
+        <label for="email">Электронная почта</label>
+        <input id="email" type="email" placeholder="name@example.com" autocomplete="email" required />
+        <label for="password">Пароль</label>
+        <input id="password" type="password" placeholder="Не менее 6 символов" autocomplete="current-password" minlength="6" required />
+        <div class="actions">
+          <button type="submit" id="signInBtn">Войти</button>
+          <button type="button" class="secondary" id="signUpBtn">Регистрация</button>
+        </div>
+      </form>
+
+      <div class="separator"><span>или продолжить через</span></div>
+      <div class="actions oauth-actions">
+        <button type="button" class="oauth" id="googleBtn">Google</button>
+        <button type="button" class="oauth" id="githubBtn">GitHub</button>
+      </div>
+      <p id="authMessage" class="message" role="status"></p>
+      <p class="hint">Для OAuth-входа необходимо включить Google и GitHub в настройках Supabase.</p>
+    </section>
+
+    <section id="appView" class="panel app-panel" hidden>
+      <div class="app-heading">
+        <div>
+          <h1>Мои задачи</h1>
+          <p id="userEmail" class="muted"></p>
+        </div>
+        <button id="signOutBtn" class="secondary">Выйти</button>
+      </div>
+
+      <form id="taskForm" class="task-form">
+        <input id="taskTitle" type="text" placeholder="Например: выполнить лабораторную" maxlength="120" required />
+        <button type="submit">Добавить</button>
+      </form>
+
+      <div class="list-heading">
+        <h2>Список задач</h2>
+        <button id="refreshBtn" class="text-button" type="button">Обновить</button>
+      </div>
+      <ul id="taskList" class="task-list"></ul>
+      <p id="taskMessage" class="message" role="status"></p>
+    </section>
+
+    <footer>Учебный проект · HTML, CSS, JavaScript и Supabase</footer>
+  </main>
+</body>
+</html>
