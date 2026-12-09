@@ -2,8 +2,8 @@
 // 2. Вставьте Project URL и anon/public key из Project Settings → API.
 // anon/public key можно использовать в браузере при включённом RLS.
 // Никогда не вставляйте сюда service_role key.
-const SUPABASE_URL = "ВСТАВЬТЕ_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "ВСТАВЬТЕ_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://kzqpjzfoyetirfcklhnc.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_4v0gTxOQtsxGhszrxqDYxg_6rTMgyUY";
 
 const hasConfig = !SUPABASE_URL.startsWith("ВСТАВЬТЕ_") &&
                   !SUPABASE_ANON_KEY.startsWith("ВСТАВЬТЕ_");
