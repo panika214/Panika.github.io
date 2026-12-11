@@ -15,6 +15,10 @@ const authMessage = document.getElementById("authMessage");
 const taskMessage = document.getElementById("taskMessage");
 const taskList = document.getElementById("taskList");
 const userEmail = document.getElementById("userEmail");
+const adminToggleBtn = document.getElementById("adminToggleBtn");
+const adminPanel = document.getElementById("adminPanel");
+const adminUsers = document.getElementById("adminUsers");
+const adminMessage = document.getElementById("adminMessage");
 
 let supabaseClient = null;
 let currentUser = null;
@@ -38,7 +42,10 @@ function showApp(user) {
   authView.hidden = true;
   appView.hidden = false;
   userEmail.textContent = user.email || "Вы вошли в аккаунт";
+  adminPanel.hidden = true;
+  adminToggleBtn.hidden = true;
   loadTasks();
+  checkAdminAccess();
 }
 
 async function init() {
@@ -58,6 +65,8 @@ async function init() {
     else {
       currentUser = null;
       taskList.innerHTML = "";
+      adminPanel.hidden = true;
+      adminToggleBtn.hidden = true;
       showAuth();
     }
   });
@@ -193,6 +202,77 @@ async function deleteTask(id) {
     showMessage(taskMessage, "Задача удалена.", "success");
     await loadTasks();
   }
+}
+
+
+async function checkAdminAccess() {
+  if (!supabaseClient || !currentUser) return;
+  const { data, error } = await supabaseClient.rpc("get_admin_dashboard");
+  if (!error && data && Array.isArray(data.users)) {
+    adminToggleBtn.hidden = false;
+    showMessage(adminMessage, `Доступ подтверждён. Пользователей: ${data.users.length}.`, "success");
+    renderAdminUsers(data.users);
+  }
+}
+
+adminToggleBtn.addEventListener("click", async () => {
+  adminPanel.hidden = !adminPanel.hidden;
+  if (!adminPanel.hidden) await loadAdminUsers();
+});
+
+document.getElementById("adminRefreshBtn").addEventListener("click", loadAdminUsers);
+
+async function loadAdminUsers() {
+  if (!supabaseClient || !currentUser) return;
+  showMessage(adminMessage, "Загрузка пользователей...");
+  const { data, error } = await supabaseClient.rpc("get_admin_dashboard");
+  if (error) {
+    showMessage(adminMessage, "Нет доступа или не настроена админ-панель.", "error");
+    return;
+  }
+  renderAdminUsers(data?.users || []);
+  showMessage(adminMessage, `Пользователей: ${(data?.users || []).length}.`, "success");
+}
+
+function renderAdminUsers(users) {
+  adminUsers.innerHTML = "";
+  if (!users.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Пользователей пока нет.";
+    adminUsers.appendChild(empty);
+    return;
+  }
+
+  users.forEach((user) => {
+    const card = document.createElement("article");
+    card.className = "admin-user-card";
+    const heading = document.createElement("h3");
+    heading.textContent = user.email || "Без email";
+    const id = document.createElement("p");
+    id.className = "admin-meta";
+    id.textContent = `ID: ${user.id}`;
+    const created = document.createElement("p");
+    created.className = "admin-meta";
+    created.textContent = `Регистрация: ${user.created_at ? new Date(user.created_at).toLocaleString("ru-RU") : "неизвестно"}`;
+    const count = document.createElement("p");
+    count.className = "admin-meta";
+    count.textContent = `Задач: ${(user.tasks || []).length}`;
+    const taskListElement = document.createElement("ul");
+    taskListElement.className = "admin-task-list";
+    (user.tasks || []).forEach((task) => {
+      const li = document.createElement("li");
+      li.textContent = `${task.is_done ? "✓" : "○"} ${task.title}`;
+      taskListElement.appendChild(li);
+    });
+    if (!(user.tasks || []).length) {
+      const li = document.createElement("li");
+      li.textContent = "Задач пока нет";
+      taskListElement.appendChild(li);
+    }
+    card.append(heading, id, created, count, taskListElement);
+    adminUsers.appendChild(card);
+  });
 }
 
 init();
