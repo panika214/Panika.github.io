@@ -22,11 +22,37 @@ const adminMessage = document.getElementById("adminMessage");
 
 let supabaseClient = null;
 let currentUser = null;
+// Временное значение только в памяти вкладки; не сохраняется в localStorage или Supabase.
+let currentSessionPassword = null;
 
 function showMessage(element, message, type = "") {
   element.textContent = message;
   element.className = `message ${type}`;
 }
+
+function updateOwnPasswordDisplay() {
+  const button = document.getElementById("toggleOwnPasswordBtn");
+  const value = document.getElementById("ownPasswordValue");
+  const note = document.getElementById("ownPasswordNote");
+  if (!button || !value || !note) return;
+
+  const available = Boolean(currentSessionPassword);
+  button.disabled = !available;
+  button.textContent = "Показать мой пароль";
+  value.hidden = true;
+  value.textContent = "";
+  note.hidden = available;
+}
+
+document.getElementById("toggleOwnPasswordBtn").addEventListener("click", () => {
+  const value = document.getElementById("ownPasswordValue");
+  const button = document.getElementById("toggleOwnPasswordBtn");
+  if (!currentSessionPassword) return;
+  const shouldShow = value.hidden;
+  value.textContent = shouldShow ? `Ваш пароль: ${currentSessionPassword}` : "";
+  value.hidden = !shouldShow;
+  button.textContent = shouldShow ? "Скрыть пароль" : "Показать мой пароль";
+});
 
 function setBusy(button, busy) {
   button.disabled = busy;
@@ -42,6 +68,7 @@ function showApp(user) {
   authView.hidden = true;
   appView.hidden = false;
   userEmail.textContent = user.email || "Вы вошли в аккаунт";
+  updateOwnPasswordDisplay();
   adminPanel.hidden = true;
   adminToggleBtn.hidden = true;
   loadTasks();
@@ -64,6 +91,8 @@ async function init() {
     if (session?.user) showApp(session.user);
     else {
       currentUser = null;
+      currentSessionPassword = null;
+      updateOwnPasswordDisplay();
       taskList.innerHTML = "";
       adminPanel.hidden = true;
       adminToggleBtn.hidden = true;
@@ -82,7 +111,16 @@ authForm.addEventListener("submit", async (event) => {
   const password = document.getElementById("password").value;
   const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
   setBusy(button, false);
-  if (error) showMessage(authMessage, error.message, "error");
+  if (error) {
+    currentSessionPassword = null;
+    updateOwnPasswordDisplay();
+    showMessage(authMessage, error.message, "error");
+  } else {
+    // Только пароль текущего пользователя, введённый в этой вкладке.
+    currentSessionPassword = password;
+    updateOwnPasswordDisplay();
+    document.getElementById("password").value = "";
+  }
 });
 
 document.getElementById("signUpBtn").addEventListener("click", async () => {
