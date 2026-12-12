@@ -48,14 +48,6 @@
         <div class="header-actions"><button id="adminToggleBtn" class="secondary" type="button" hidden>Админ-панель</button><button id="signOutBtn" class="secondary">Выйти</button></div>
       </div>
 
-      <section class="profile-password panel" aria-label="Данные текущего сеанса">
-        <h2>Мой пароль</h2>
-        <p class="muted">Пароль доступен только в этом окне после обычного входа. Он не сохраняется в базе данных и исчезнет после выхода или обновления страницы.</p>
-        <button id="toggleOwnPasswordBtn" class="secondary" type="button" disabled>Показать мой пароль</button>
-        <p id="ownPasswordValue" class="admin-meta" hidden></p>
-        <p id="ownPasswordNote" class="hint">Для OAuth-входа или восстановленной сессии пароль недоступен.</p>
-      </section>
-
       <form id="taskForm" class="task-form">
         <input id="taskTitle" type="text" placeholder="Например: выполнить лабораторную" maxlength="120" required />
         <button type="submit">Добавить</button>

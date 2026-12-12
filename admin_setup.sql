@@ -13,7 +13,7 @@ revoke all on table public.admin_users from anon, authenticated;
 insert into public.admin_users (user_id)
 select id
 from auth.users
-where email = 'dfgdfgdfg@dgdf.com'
+where email = 'YOUR_EMAIL@example.com'
 on conflict (user_id) do nothing;
 
 create or replace function public.get_admin_dashboard()
