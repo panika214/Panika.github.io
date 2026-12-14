@@ -85,6 +85,7 @@ async function init() {
     return;
   }
   db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  $("addMemberBtn").disabled = false;
   $("githubBtn").addEventListener("click", () => login("github"));
   $("googleBtn").addEventListener("click", () => login("google"));
   $("signOutBtn").addEventListener("click", async () => {
