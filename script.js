@@ -1,278 +1,84 @@
-// 1. Создайте проект на https://supabase.com
-// 2. Вставьте Project URL и anon/public key из Project Settings → API.
-// anon/public key можно использовать в браузере при включённом RLS.
-// Никогда не вставляйте сюда service_role key.
+// Используется только publishable/anon key. Никогда не размещайте service_role key в браузере.
 const SUPABASE_URL = "https://kzqpjzfoyetirfcklhnc.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_4v0gTxOQtsxGhszrxqDYxg_6rTMgyUY";
 
-const hasConfig = !SUPABASE_URL.startsWith("ВСТАВЬТЕ_") &&
-                  !SUPABASE_ANON_KEY.startsWith("ВСТАВЬТЕ_");
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const authStatus = document.getElementById("authStatus");
+const signOutBtn = document.getElementById("signOutBtn");
+const memberRows = document.getElementById("memberRows");
+const memberCount = document.getElementById("memberCount");
+const formMessage = document.getElementById("formMessage");
 
-const authView = document.getElementById("authView");
-const appView = document.getElementById("appView");
-const authForm = document.getElementById("authForm");
-const authMessage = document.getElementById("authMessage");
-const taskMessage = document.getElementById("taskMessage");
-const taskList = document.getElementById("taskList");
-const userEmail = document.getElementById("userEmail");
-const adminToggleBtn = document.getElementById("adminToggleBtn");
-const adminPanel = document.getElementById("adminPanel");
-const adminUsers = document.getElementById("adminUsers");
-const adminMessage = document.getElementById("adminMessage");
-
-let supabaseClient = null;
-let currentUser = null;
-
-function showMessage(element, message, type = "") {
-  element.textContent = message;
-  element.className = `message ${type}`;
+function setStatus(session) {
+  const user = session?.user;
+  authStatus.textContent = user ? `Вы авторизованы: ${user.email || user.id}` : "Вы не авторизованы";
+  signOutBtn.hidden = !user;
 }
 
-function setBusy(button, busy) {
-  button.disabled = busy;
-}
-
-function showAuth() {
-  authView.hidden = false;
-  appView.hidden = true;
-}
-
-function showApp(user) {
-  currentUser = user;
-  authView.hidden = true;
-  appView.hidden = false;
-  userEmail.textContent = user.email || "Вы вошли в аккаунт";
-  adminPanel.hidden = true;
-  adminToggleBtn.hidden = true;
-  loadTasks();
-  checkAdminAccess();
-}
-
-async function init() {
-  if (!hasConfig) {
-    showMessage(authMessage, "Сначала укажите SUPABASE_URL и SUPABASE_ANON_KEY в файле script.js.", "error");
+async function refreshMembers() {
+  memberRows.innerHTML = '<tr><td colspan="3">Загрузка...</td></tr>';
+  const { data, error } = await client.from("taskflow_members").select("id, username").order("id", { ascending: true });
+  if (error) {
+    memberRows.innerHTML = `<tr><td colspan="3">Не удалось загрузить список. Выполните SQL из файла setup_members.sql.</td></tr>`;
+    memberCount.textContent = "—";
     return;
   }
-
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  const { data: { session }, error } = await supabaseClient.auth.getSession();
-  if (error) showMessage(authMessage, error.message, "error");
-  if (session?.user) showApp(session.user);
-  else showAuth();
-
-  supabaseClient.auth.onAuthStateChange((_event, session) => {
-    if (session?.user) showApp(session.user);
-    else {
-      currentUser = null;
-      taskList.innerHTML = "";
-      adminPanel.hidden = true;
-      adminToggleBtn.hidden = true;
-      showAuth();
+  memberRows.innerHTML = "";
+  if (!data.length) memberRows.innerHTML = '<tr><td colspan="3">Пользователей пока нет</td></tr>';
+  for (const member of data) {
+    const row = document.createElement("tr");
+    for (const value of [member.username, "не скажу", member.id]) {
+      const cell = document.createElement("td");
+      cell.textContent = String(value);
+      row.appendChild(cell);
     }
-  });
+    memberRows.appendChild(row);
+  }
+  memberCount.textContent = String(data.length);
 }
 
-authForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient) return;
-  const button = document.getElementById("signInBtn");
-  setBusy(button, true);
-  showMessage(authMessage, "");
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-  const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-  setBusy(button, false);
-  if (error) showMessage(authMessage, error.message, "error");
-});
-
-document.getElementById("signUpBtn").addEventListener("click", async () => {
-  if (!supabaseClient) return;
-  const button = document.getElementById("signUpBtn");
-  setBusy(button, true);
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-  if (!email || password.length < 6) {
-    showMessage(authMessage, "Укажите почту и пароль длиной не менее 6 символов.", "error");
-    setBusy(button, false);
-    return;
-  }
-  const { data, error } = await supabaseClient.auth.signUp({ email, password });
-  setBusy(button, false);
-  if (error) showMessage(authMessage, error.message, "error");
-  else if (data.session) showMessage(authMessage, "Регистрация прошла успешно.", "success");
-  else showMessage(authMessage, "Проверьте почту и подтвердите регистрацию.", "success");
-});
-
-async function signInWithProvider(provider) {
-  if (!supabaseClient) return;
-  const { error } = await supabaseClient.auth.signInWithOAuth({
+async function oauth(provider) {
+  const { error } = await client.auth.signInWithOAuth({
     provider,
-    options: { redirectTo: window.location.origin }
+    options: { redirectTo: `${location.origin}${location.pathname}` }
   });
-  if (error) showMessage(authMessage, error.message, "error");
+  if (error) authStatus.textContent = error.message;
 }
 
-document.getElementById("googleBtn").addEventListener("click", () => signInWithProvider("google"));
-document.getElementById("githubBtn").addEventListener("click", () => signInWithProvider("github"));
-
-document.getElementById("signOutBtn").addEventListener("click", async () => {
-  if (!supabaseClient) return;
-  const { error } = await supabaseClient.auth.signOut();
-  if (error) showMessage(taskMessage, error.message, "error");
+document.getElementById("githubBtn").addEventListener("click", () => oauth("github"));
+document.getElementById("googleBtn").addEventListener("click", () => oauth("google"));
+signOutBtn.addEventListener("click", async () => {
+  const { error } = await client.auth.signOut();
+  if (error) authStatus.textContent = error.message;
 });
+document.getElementById("refreshBtn").addEventListener("click", refreshMembers);
 
-document.getElementById("taskForm").addEventListener("submit", async (event) => {
+document.getElementById("memberForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!supabaseClient || !currentUser) return;
-  const input = document.getElementById("taskTitle");
-  const title = input.value.trim();
-  if (!title) return;
-  const { error } = await supabaseClient.from("tasks").insert({
-    user_id: currentUser.id,
-    title,
-    is_done: false
-  });
-  if (error) showMessage(taskMessage, error.message, "error");
-  else {
-    input.value = "";
-    showMessage(taskMessage, "Задача сохранена в Supabase.", "success");
-    await loadTasks();
+  formMessage.textContent = "";
+  const { data: { session } } = await client.auth.getSession();
+  if (!session?.user) {
+    formMessage.textContent = "Сначала войдите через GitHub или Google.";
+    return;
   }
+  const username = document.getElementById("username").value.trim();
+  const passwordInput = document.getElementById("password");
+  if (!username) return;
+  // Поле пароля присутствует как на образце, но значение не сохраняется и не отправляется.
+  const { error } = await client.from("taskflow_members").insert({ username, owner_id: session.user.id });
+  passwordInput.value = "";
+  if (error) {
+    formMessage.textContent = error.message;
+    return;
+  }
+  document.getElementById("username").value = "";
+  formMessage.textContent = "Пользователь добавлен. Пароль не сохранялся.";
+  await refreshMembers();
 });
 
-document.getElementById("refreshBtn").addEventListener("click", loadTasks);
-
-async function loadTasks() {
-  if (!supabaseClient || !currentUser) return;
-  showMessage(taskMessage, "Загрузка...");
-  const { data, error } = await supabaseClient
-    .from("tasks")
-    .select("id, title, is_done, created_at")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    showMessage(taskMessage, error.message, "error");
-    return;
-  }
-
-  taskList.innerHTML = "";
-  if (!data.length) {
-    const empty = document.createElement("li");
-    empty.className = "empty";
-    empty.textContent = "Пока нет задач. Добавьте первую!";
-    taskList.appendChild(empty);
-  } else {
-    data.forEach((task) => {
-      const item = document.createElement("li");
-      item.className = `task-item${task.is_done ? " done" : ""}`;
-
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = task.is_done;
-      checkbox.setAttribute("aria-label", "Отметить задачу выполненной");
-      checkbox.addEventListener("change", () => updateTask(task.id, { is_done: checkbox.checked }));
-
-      const title = document.createElement("span");
-      title.className = "task-title";
-      title.textContent = task.title;
-
-      const deleteButton = document.createElement("button");
-      deleteButton.type = "button";
-      deleteButton.className = "delete-btn";
-      deleteButton.textContent = "Удалить";
-      deleteButton.addEventListener("click", () => deleteTask(task.id));
-
-      item.append(checkbox, title, deleteButton);
-      taskList.appendChild(item);
-    });
-  }
-  showMessage(taskMessage, `Загружено задач: ${data.length}.`, "success");
-}
-
-async function updateTask(id, changes) {
-  const { error } = await supabaseClient.from("tasks").update(changes).eq("id", id);
-  if (error) showMessage(taskMessage, error.message, "error");
-  else await loadTasks();
-}
-
-async function deleteTask(id) {
-  const { error } = await supabaseClient.from("tasks").delete().eq("id", id);
-  if (error) showMessage(taskMessage, error.message, "error");
-  else {
-    showMessage(taskMessage, "Задача удалена.", "success");
-    await loadTasks();
-  }
-}
-
-
-async function checkAdminAccess() {
-  if (!supabaseClient || !currentUser) return;
-  const { data, error } = await supabaseClient.rpc("get_admin_dashboard");
-  if (!error && data && Array.isArray(data.users)) {
-    adminToggleBtn.hidden = false;
-    showMessage(adminMessage, `Доступ подтверждён. Пользователей: ${data.users.length}.`, "success");
-    renderAdminUsers(data.users);
-  }
-}
-
-adminToggleBtn.addEventListener("click", async () => {
-  adminPanel.hidden = !adminPanel.hidden;
-  if (!adminPanel.hidden) await loadAdminUsers();
+client.auth.getSession().then(({ data, error }) => {
+  if (error) authStatus.textContent = error.message;
+  setStatus(data?.session);
 });
-
-document.getElementById("adminRefreshBtn").addEventListener("click", loadAdminUsers);
-
-async function loadAdminUsers() {
-  if (!supabaseClient || !currentUser) return;
-  showMessage(adminMessage, "Загрузка пользователей...");
-  const { data, error } = await supabaseClient.rpc("get_admin_dashboard");
-  if (error) {
-    showMessage(adminMessage, "Нет доступа или не настроена админ-панель.", "error");
-    return;
-  }
-  renderAdminUsers(data?.users || []);
-  showMessage(adminMessage, `Пользователей: ${(data?.users || []).length}.`, "success");
-}
-
-function renderAdminUsers(users) {
-  adminUsers.innerHTML = "";
-  if (!users.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty";
-    empty.textContent = "Пользователей пока нет.";
-    adminUsers.appendChild(empty);
-    return;
-  }
-
-  users.forEach((user) => {
-    const card = document.createElement("article");
-    card.className = "admin-user-card";
-    const heading = document.createElement("h3");
-    heading.textContent = user.email || "Без email";
-    const id = document.createElement("p");
-    id.className = "admin-meta";
-    id.textContent = `ID: ${user.id}`;
-    const created = document.createElement("p");
-    created.className = "admin-meta";
-    created.textContent = `Регистрация: ${user.created_at ? new Date(user.created_at).toLocaleString("ru-RU") : "неизвестно"}`;
-    const count = document.createElement("p");
-    count.className = "admin-meta";
-    count.textContent = `Задач: ${(user.tasks || []).length}`;
-    const taskListElement = document.createElement("ul");
-    taskListElement.className = "admin-task-list";
-    (user.tasks || []).forEach((task) => {
-      const li = document.createElement("li");
-      li.textContent = `${task.is_done ? "✓" : "○"} ${task.title}`;
-      taskListElement.appendChild(li);
-    });
-    if (!(user.tasks || []).length) {
-      const li = document.createElement("li");
-      li.textContent = "Задач пока нет";
-      taskListElement.appendChild(li);
-    }
-    card.append(heading, id, created, count, taskListElement);
-    adminUsers.appendChild(card);
-  });
-}
-
-init();
+client.auth.onAuthStateChange((_event, session) => setStatus(session));
+refreshMembers();
