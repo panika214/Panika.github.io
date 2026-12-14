@@ -1,132 +1,108 @@
-// TaskFlow: Supabase client configuration
 const SUPABASE_URL = "https://kzqpjzfoyetirfcklhnc.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_4v0gTxOQtsxGhszrxqDYxg_6rTMgyUY";
-
 const $ = (id) => document.getElementById(id);
-let supabaseClient;
+let db;
 let currentUser = null;
 
-function setMessage(id, text, isError = false) {
-  const element = $(id);
-  element.textContent = text;
-  element.style.color = isError ? "crimson" : "green";
+function say(id, text, error = false) {
+  $(id).textContent = text;
+  $(id).style.color = error ? "crimson" : "green";
 }
 
-function renderAuth() {
+function updateAuth() {
   $("authStatus").textContent = currentUser
     ? `Вы авторизованы: ${currentUser.email || "через OAuth"}`
-    : "Вы не авторизованы";
+    : "Вы не авторизованы — добавлять записи можно и без входа";
   $("signOutBtn").hidden = !currentUser;
-  $("addMemberBtn").disabled = !currentUser;
 }
 
-async function refreshMembers() {
-  const { data, error } = await supabaseClient
-    .from("taskflow_members")
-    .select("id, username")
-    .order("id", { ascending: true });
+async function loadMembers() {
+  say("memberMessage", "Загружаю список...");
+  const { data, error } = await db.from("taskflow_members")
+    .select("id, username").order("id", { ascending: true });
 
   if (error) {
-    setMessage("memberMessage", `Ошибка загрузки: ${error.message}`, true);
+    say("memberMessage", "Ошибка загрузки: " + error.message, true);
     return;
   }
 
   const tbody = $("memberRows");
   tbody.replaceChildren();
-
   for (const member of data) {
     const row = document.createElement("tr");
-
-    const usernameCell = document.createElement("td");
-    usernameCell.textContent = member.username;
-
-    const passwordCell = document.createElement("td");
-    passwordCell.textContent = "не скажу";
-
-    const idCell = document.createElement("td");
-    idCell.textContent = String(member.id);
-
-    row.append(usernameCell, passwordCell, idCell);
+    for (const value of [member.username, "не скажу", String(member.id)]) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.appendChild(cell);
+    }
     tbody.appendChild(row);
   }
-
   $("memberCount").textContent = `Пользователей: ${data.length}`;
-  setMessage("memberMessage", "Список обновлён.");
+  say("memberMessage", "Список обновлён.");
 }
 
 async function addMember(event) {
   event.preventDefault();
-
-  if (!currentUser) {
-    setMessage("memberMessage", "Сначала войдите через GitHub или Google.", true);
-    return;
-  }
-
   const username = $("memberUsername").value.trim();
   const typedPassword = $("memberPassword").value;
 
   if (!username || !typedPassword) {
-    setMessage("memberMessage", "Заполните Username и Password.", true);
+    say("memberMessage", "Заполни Username и Password.", true);
     return;
   }
 
-  // Пароль намеренно не отправляется в Supabase и не сохраняется.
   const button = $("addMemberBtn");
   button.disabled = true;
+  say("memberMessage", "Добавляю пользователя...");
 
-  const { error } = await supabaseClient
-    .from("taskflow_members")
-    .insert({ owner_id: currentUser.id, username });
-
+  // Пароль не сохраняется. Без входа запись будет анонимной.
+  const row = { username, owner_id: currentUser ? currentUser.id : null };
+  const { error } = await db.from("taskflow_members").insert(row);
   button.disabled = false;
 
   if (error) {
-    setMessage("memberMessage", `Не удалось добавить: ${error.message}`, true);
+    say("memberMessage", "Не удалось добавить: " + error.message, true);
     return;
   }
 
   $("memberUsername").value = "";
   $("memberPassword").value = "";
-  setMessage("memberMessage", "Пользователь добавлен. Пароль не сохранялся.");
-  await refreshMembers();
+  say("memberMessage", "Пользователь добавлен!");
+  await loadMembers();
 }
 
-async function signIn(provider) {
-  const redirectTo = window.location.origin + window.location.pathname;
-  const { error } = await supabaseClient.auth.signInWithOAuth({
+async function login(provider) {
+  const { error } = await db.auth.signInWithOAuth({
     provider,
-    options: { redirectTo }
+    options: { redirectTo: window.location.origin + window.location.pathname }
   });
-  if (error) setMessage("authMessage", error.message, true);
+  if (error) say("authMessage", error.message, true);
 }
 
 async function init() {
   if (!window.supabase) {
-    setMessage("authMessage", "Не загрузилась библиотека Supabase. Обновите страницу.", true);
+    say("authMessage", "Не загрузилась библиотека Supabase. Обнови страницу.", true);
     return;
   }
-
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-  $("githubBtn").addEventListener("click", () => signIn("github"));
-  $("googleBtn").addEventListener("click", () => signIn("google"));
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  $("githubBtn").addEventListener("click", () => login("github"));
+  $("googleBtn").addEventListener("click", () => login("google"));
   $("signOutBtn").addEventListener("click", async () => {
-    const { error } = await supabaseClient.auth.signOut();
-    if (error) setMessage("authMessage", error.message, true);
+    const { error } = await db.auth.signOut();
+    if (error) say("authMessage", error.message, true);
   });
   $("memberForm").addEventListener("submit", addMember);
-  $("refreshMembersBtn").addEventListener("click", refreshMembers);
+  $("refreshMembersBtn").addEventListener("click", loadMembers);
 
-  const { data, error } = await supabaseClient.auth.getSession();
-  if (error) setMessage("authMessage", error.message, true);
+  const { data, error } = await db.auth.getSession();
+  if (error) say("authMessage", error.message, true);
   currentUser = data.session?.user || null;
-  renderAuth();
-  await refreshMembers();
+  updateAuth();
+  await loadMembers();
 
-  supabaseClient.auth.onAuthStateChange((_event, session) => {
+  db.auth.onAuthStateChange((_event, session) => {
     currentUser = session?.user || null;
-    renderAuth();
+    updateAuth();
   });
 }
-
 init();

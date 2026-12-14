@@ -18,9 +18,7 @@
       <button id="signOutBtn" type="button" hidden>Выйти</button>
       <p id="authMessage" role="status"></p>
     </section>
-
     <hr>
-
     <section>
       <h2>Добавить пользователя</h2>
       <form id="memberForm">
@@ -28,20 +26,17 @@
         <input id="memberUsername" type="text" maxlength="60" required></p>
         <p><label for="memberPassword">Password:</label>
         <input id="memberPassword" type="password" autocomplete="off" required></p>
-        <button id="addMemberBtn" type="submit" disabled>Добавить</button>
+        <button id="addMemberBtn" type="submit">Добавить</button>
         <button id="refreshMembersBtn" type="button">Обновить список</button>
       </form>
       <p id="memberMessage" role="status"></p>
       <p id="memberCount">Пользователей: 0</p>
     </section>
-
     <section>
       <h3>Все пользователи</h3>
       <div class="table-wrap">
         <table>
-          <thead>
-            <tr><th>Username</th><th>Password</th><th>ID</th></tr>
-          </thead>
+          <thead><tr><th>Username</th><th>Password</th><th>ID</th></tr></thead>
           <tbody id="memberRows"></tbody>
         </table>
       </div>
