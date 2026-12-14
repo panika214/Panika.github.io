@@ -1,84 +1,224 @@
-// Используется только publishable/anon key. Никогда не размещайте service_role key в браузере.
 const SUPABASE_URL = "https://kzqpjzfoyetirfcklhnc.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_4v0gTxOQtsxGhszrxqDYxg_6rTMgyUY";
 
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const authStatus = document.getElementById("authStatus");
-const signOutBtn = document.getElementById("signOutBtn");
-const memberRows = document.getElementById("memberRows");
-const memberCount = document.getElementById("memberCount");
-const formMessage = document.getElementById("formMessage");
+const $ = (id) => document.getElementById(id);
+const authView = $("authView");
+const appView = $("appView");
+const authMessage = $("authMessage");
+const memberMessage = $("memberMessage");
+const taskMessage = $("taskMessage");
+const memberRows = $("memberRows");
+const taskList = $("taskList");
+let supabaseClient;
+let currentUser;
 
-function setStatus(session) {
-  const user = session?.user;
-  authStatus.textContent = user ? `Вы авторизованы: ${user.email || user.id}` : "Вы не авторизованы";
-  signOutBtn.hidden = !user;
+function message(el, text, type = "") {
+  el.textContent = text;
+  el.className = `message ${type}`;
+}
+function busy(button, value) { button.disabled = value; }
+function showAuth() { authView.hidden = false; appView.hidden = true; }
+function showApp(user) {
+  currentUser = user;
+  authView.hidden = true;
+  appView.hidden = false;
+  $("userEmail").textContent = user.email || "Вы вошли через OAuth";
+  loadMembers();
+  loadTasks();
 }
 
-async function refreshMembers() {
-  memberRows.innerHTML = '<tr><td colspan="3">Загрузка...</td></tr>';
-  const { data, error } = await client.from("taskflow_members").select("id, username").order("id", { ascending: true });
+async function init() {
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error) message(authMessage, error.message, "error");
+  if (data.session?.user) showApp(data.session.user); else showAuth();
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    if (session?.user) showApp(session.user);
+    else {
+      currentUser = null;
+      memberRows.innerHTML = "";
+      taskList.innerHTML = "";
+      showAuth();
+    }
+  });
+}
+
+$("authForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("signInBtn");
+  busy(button, true);
+  const { error } = await supabaseClient.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  busy(button, false);
+  if (error) message(authMessage, error.message, "error");
+});
+
+$("signUpBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!email || password.length < 6) {
+    message(authMessage, "Укажите почту и пароль длиной не менее 6 символов.", "error");
+    return;
+  }
+  const button = $("signUpBtn");
+  busy(button, true);
+  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+  busy(button, false);
+  if (error) message(authMessage, error.message, "error");
+  else if (data.session) message(authMessage, "Регистрация прошла успешно.", "success");
+  else message(authMessage, "Проверьте почту и подтвердите регистрацию.", "success");
+});
+
+async function signInWithProvider(provider) {
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) message(authMessage, error.message, "error");
+}
+$("googleBtn").addEventListener("click", () => signInWithProvider("google"));
+$("githubBtn").addEventListener("click", () => signInWithProvider("github"));
+
+$("signOutBtn").addEventListener("click", async () => {
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) message(taskMessage, error.message, "error");
+});
+
+// Сохраняется только Username. Введённый пароль намеренно не записывается.
+$("memberForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser) return;
+  const username = $("memberUsername").value.trim();
+  const password = $("memberPassword").value;
+  if (!username || !password) {
+    message(memberMessage, "Заполни Username и Password.", "error");
+    return;
+  }
+  const button = $("addMemberBtn");
+  busy(button, true);
+  const { error } = await supabaseClient.from("taskflow_members").insert({
+    owner_id: currentUser.id,
+    username
+  });
+  busy(button, false);
   if (error) {
-    memberRows.innerHTML = `<tr><td colspan="3">Не удалось загрузить список. Выполните SQL из файла setup_members.sql.</td></tr>`;
-    memberCount.textContent = "—";
+    message(memberMessage, error.message, "error");
+    return;
+  }
+  $("memberUsername").value = "";
+  $("memberPassword").value = "";
+  message(memberMessage, "Пользователь добавлен. Пароль не сохранялся.", "success");
+  await loadMembers();
+});
+
+$("refreshMembersBtn").addEventListener("click", loadMembers);
+
+async function loadMembers() {
+  if (!currentUser) return;
+  message(memberMessage, "Загрузка списка...");
+  const { data, error } = await supabaseClient
+    .from("taskflow_members")
+    .select("id, username, created_at")
+    .order("created_at", { ascending: false });
+  if (error) {
+    message(memberMessage, error.message, "error");
     return;
   }
   memberRows.innerHTML = "";
-  if (!data.length) memberRows.innerHTML = '<tr><td colspan="3">Пользователей пока нет</td></tr>';
-  for (const member of data) {
+  data.forEach((member) => {
     const row = document.createElement("tr");
-    for (const value of [member.username, "не скажу", member.id]) {
-      const cell = document.createElement("td");
-      cell.textContent = String(value);
-      row.appendChild(cell);
-    }
+    const username = document.createElement("td");
+    username.textContent = member.username;
+    const password = document.createElement("td");
+    password.textContent = "••••••••";
+    const id = document.createElement("td");
+    id.textContent = member.id;
+    const actions = document.createElement("td");
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "delete-btn";
+    del.textContent = "Удалить";
+    del.addEventListener("click", () => deleteMember(member.id));
+    actions.appendChild(del);
+    row.append(username, password, id, actions);
     memberRows.appendChild(row);
-  }
-  memberCount.textContent = String(data.length);
-}
-
-async function oauth(provider) {
-  const { error } = await client.auth.signInWithOAuth({
-    provider,
-    options: { redirectTo: `${location.origin}${location.pathname}` }
   });
-  if (error) authStatus.textContent = error.message;
+  $("memberCount").textContent = `Пользователей: ${data.length}`;
+  message(memberMessage, `Список обновлён. Пользователей: ${data.length}.`, "success");
 }
 
-document.getElementById("githubBtn").addEventListener("click", () => oauth("github"));
-document.getElementById("googleBtn").addEventListener("click", () => oauth("google"));
-signOutBtn.addEventListener("click", async () => {
-  const { error } = await client.auth.signOut();
-  if (error) authStatus.textContent = error.message;
-});
-document.getElementById("refreshBtn").addEventListener("click", refreshMembers);
+async function deleteMember(id) {
+  const { error } = await supabaseClient.from("taskflow_members").delete().eq("id", id);
+  if (error) message(memberMessage, error.message, "error");
+  else {
+    message(memberMessage, "Пользователь удалён.", "success");
+    await loadMembers();
+  }
+}
 
-document.getElementById("memberForm").addEventListener("submit", async (event) => {
+$("taskForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  formMessage.textContent = "";
-  const { data: { session } } = await client.auth.getSession();
-  if (!session?.user) {
-    formMessage.textContent = "Сначала войдите через GitHub или Google.";
-    return;
+  if (!currentUser) return;
+  const title = $("taskTitle").value.trim();
+  if (!title) return;
+  const { error } = await supabaseClient.from("tasks").insert({
+    user_id: currentUser.id, title, is_done: false
+  });
+  if (error) message(taskMessage, error.message, "error");
+  else {
+    $("taskTitle").value = "";
+    message(taskMessage, "Задача сохранена.", "success");
+    await loadTasks();
   }
-  const username = document.getElementById("username").value.trim();
-  const passwordInput = document.getElementById("password");
-  if (!username) return;
-  // Поле пароля присутствует как на образце, но значение не сохраняется и не отправляется.
-  const { error } = await client.from("taskflow_members").insert({ username, owner_id: session.user.id });
-  passwordInput.value = "";
-  if (error) {
-    formMessage.textContent = error.message;
-    return;
-  }
-  document.getElementById("username").value = "";
-  formMessage.textContent = "Пользователь добавлен. Пароль не сохранялся.";
-  await refreshMembers();
 });
+$("refreshTasksBtn").addEventListener("click", loadTasks);
 
-client.auth.getSession().then(({ data, error }) => {
-  if (error) authStatus.textContent = error.message;
-  setStatus(data?.session);
-});
-client.auth.onAuthStateChange((_event, session) => setStatus(session));
-refreshMembers();
+async function loadTasks() {
+  if (!currentUser) return;
+  const { data, error } = await supabaseClient
+    .from("tasks").select("id, title, is_done, created_at")
+    .order("created_at", { ascending: false });
+  if (error) {
+    message(taskMessage, error.message, "error");
+    return;
+  }
+  taskList.innerHTML = "";
+  if (!data.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Пока нет задач.";
+    taskList.appendChild(empty);
+  }
+  data.forEach((task) => {
+    const item = document.createElement("li");
+    item.className = `task-item${task.is_done ? " done" : ""}`;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = task.is_done;
+    checkbox.addEventListener("change", async () => {
+      const { error } = await supabaseClient.from("tasks")
+        .update({ is_done: checkbox.checked }).eq("id", task.id);
+      if (error) message(taskMessage, error.message, "error");
+      else loadTasks();
+    });
+    const titleEl = document.createElement("span");
+    titleEl.className = "task-title";
+    titleEl.textContent = task.title;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "delete-btn";
+    del.textContent = "Удалить";
+    del.addEventListener("click", async () => {
+      const { error } = await supabaseClient.from("tasks").delete().eq("id", task.id);
+      if (error) message(taskMessage, error.message, "error");
+      else loadTasks();
+    });
+    item.append(checkbox, titleEl, del);
+    taskList.appendChild(item);
+  });
+  message(taskMessage, `Загружено задач: ${data.length}.`, "success");
+}
+
+init();
