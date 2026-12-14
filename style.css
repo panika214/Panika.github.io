@@ -1,0 +1,26 @@
+body {
+  margin: 8px;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", Times, serif;
+  font-size: 16px;
+}
+.page { max-width: 760px; }
+h2 { font-size: 24px; margin: 0 0 16px; }
+.login { padding-bottom: 12px; }
+.login button { margin-right: 4px; }
+hr { margin: 8px 0 20px; }
+input { width: 178px; box-sizing: border-box; }
+form p { margin: 14px 0; }
+label { display: inline-block; min-width: 68px; }
+button { font: inherit; }
+#memberMessage, #authMessage { margin: 8px 0; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: separate; border-spacing: 2px; }
+th, td {
+  border: 1px solid #888;
+  padding: 8px;
+  text-align: left;
+}
+th { font-weight: bold; }
+[hidden] { display: none !important; }

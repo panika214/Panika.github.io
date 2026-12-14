@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskFlow</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="page">
+    <section class="login">
+      <h2>Вход</h2>
+      <button id="githubBtn" type="button">Войти через GitHub</button>
+      <button id="googleBtn" type="button">Войти через Google</button>
+      <p id="authStatus">Проверка авторизации...</p>
+      <button id="signOutBtn" type="button" hidden>Выйти</button>
+      <p id="authMessage" role="status"></p>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Добавить пользователя</h2>
+      <form id="memberForm">
+        <p><label for="memberUsername">Username:</label>
+        <input id="memberUsername" type="text" maxlength="60" required></p>
+        <p><label for="memberPassword">Password:</label>
+        <input id="memberPassword" type="password" autocomplete="off" required></p>
+        <button id="addMemberBtn" type="submit" disabled>Добавить</button>
+        <button id="refreshMembersBtn" type="button">Обновить список</button>
+      </form>
+      <p id="memberMessage" role="status"></p>
+      <p id="memberCount">Пользователей: 0</p>
+    </section>
+
+    <section>
+      <h3>Все пользователи</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Username</th><th>Password</th><th>ID</th></tr>
+          </thead>
+          <tbody id="memberRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
